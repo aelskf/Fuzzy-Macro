@@ -8,7 +8,7 @@ from PIL import Image
 import modules.logging.log as logModule
 from modules.logging.log import build_route_settings, get_default_delivery_route, get_delivery_mode
 from modules.reports import live_gather
-from modules.reports.live_gather import LiveGatherReport, LiveQuestProgressReport, LiveBadgeProgressReport
+from modules.reports.live_gather import LiveGatherReport, LiveBalloonReport, LiveQuestProgressReport, LiveBadgeProgressReport
 
 
 WEBHOOK = "https://discord.com/api/webhooks/100000000000000001/category-webhook"
@@ -230,7 +230,7 @@ def test_a_digit_only_token_saved_as_a_number_posts_that_token(sent):
     assert sent[0]["headers"] == {"Authorization": "Bot 123456789"}
 
 
-def test_the_live_photo_shows_the_balloon_amount_once_a_balloon_is_converting(sent, monkeypatch):
+def test_the_live_photo_keeps_its_honey_and_pollen_cards_only(sent, monkeypatch):
     shots = []
 
     def capture(x, y, w, h, **kwargs):
@@ -240,12 +240,38 @@ def test_the_live_photo_shows_the_balloon_amount_once_a_balloon_is_converting(se
     monkeypatch.setattr(live_gather, "mssScreenshot", capture)
     report = live_report(both_mode_settings())
     report._publish_current("converting", "", 30, activity="Converting")
-    hud_only = Image.open(io.BytesIO(sent[0]["files"]["files[0]"][1]))
-    assert (hud_only.width, hud_only.height) == (295, 80)
+    photo = Image.open(io.BytesIO(sent[0]["files"]["files[0]"][1]))
+    assert shots == [(180, 40, 650, 100)]
+    assert (photo.width, photo.height) == (295, 80)
 
-    report.show_balloon()
-    report._publish_current("converting", "", 40, activity="Converting")
-    with_balloon = Image.open(io.BytesIO(sent[1]["files"]["files[0]"][1]))
-    # 440 x 280 of the middle of the view, below the two 295 x 40 HUD cards
-    assert shots[-1] == (280, 107, 440, 280)
-    assert (with_balloon.width, with_balloon.height) == (440, 360)
+
+def test_the_balloon_report_posts_its_own_updating_message_with_the_amount(sent, monkeypatch):
+    shots = []
+
+    def capture(x, y, w, h, **kwargs):
+        shots.append((x, y, w, h))
+        return Image.new("RGBA", (int(w), int(h)), (10, 20, 30, 255))
+
+    monkeypatch.setattr(live_gather, "mssScreenshot", capture)
+    report = live_report(both_mode_settings(), cls=LiveBalloonReport)
+    assert report.image_filename == "live_balloon_report.png"
+    report._publish_current("converting balloon", "", 40, activity="Converting Balloon")
+    photo = Image.open(io.BytesIO(sent[0]["files"]["files[0]"][1]))
+    # 440 x 280 of the middle of the view, where the hive balloon shows its amount
+    assert shots == [(280, 107, 440, 280)]
+    assert (photo.width, photo.height) == (440, 280)
+    assert payload_of(sent[0])["embeds"][0]["title"].endswith("Converting Balloon: 00:40")
+    assert sent[0]["files"]["files[0]"][0] == "live_balloon_report.png"
+
+    report._publish_current("converting balloon", "", 50, activity="Converting Balloon")
+    assert [call["kind"] for call in sent] == ["post", "patch"]
+
+
+def test_the_balloon_report_sends_nothing_when_the_crop_fails(sent, monkeypatch):
+    def capture(*args, **kwargs):
+        raise OSError("no screen")
+
+    monkeypatch.setattr(live_gather, "mssScreenshot", capture)
+    report = live_report(both_mode_settings(), cls=LiveBalloonReport)
+    report._publish_current("converting balloon", "", 40, activity="Converting Balloon")
+    assert sent == []

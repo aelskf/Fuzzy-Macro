@@ -154,6 +154,7 @@ class HiveMixin:
         self.converting = True
         self.convertingBalloon = False #a night check can start this conversion inside another one
         liveGatherReport = None
+        liveBalloonReport = None
         try:
             # Honey only rises while converting, so the balance here is a floor for every later
             # read: a balloon start that lost digits sits below it and cannot report more than the
@@ -223,6 +224,9 @@ class HiveMixin:
                             if liveGatherReport:
                                 liveGatherReport.stop()
                                 liveGatherReport = None
+                            if liveBalloonReport:
+                                liveBalloonReport.stop()
+                                liveBalloonReport = None
                             if watchNight:
                                 self.keyboard.press(".")
                             self.converting = False
@@ -245,6 +249,9 @@ class HiveMixin:
                     if liveGatherReport:
                         liveGatherReport.stop()
                         liveGatherReport = None
+                    if liveBalloonReport:
+                        liveBalloonReport.stop()
+                        liveBalloonReport = None
                     self.keyboard.press(".")
                     self.converting = False
                     if self.confirmNight():
@@ -295,7 +302,8 @@ class HiveMixin:
                             balloonStartHoney = sorted(startReadings)[(len(startReadings) - 1) // 2] if startReadings else 0
                             self.logger.webhook("", "Converting Balloon", "light blue")
                             if liveGatherReport:
-                                liveGatherReport.show_balloon()
+                                liveBalloonReport = self.createLiveBalloonReport()
+                                liveBalloonReport.start("converting balloon", "", lambda: time.time() - st, activity="Converting Balloon")
                             self.convertingBalloon = True
 
                 max_convert_time = self.setdat.get("max_convert_time", 5)
@@ -354,6 +362,9 @@ class HiveMixin:
             if liveGatherReport:
                 liveGatherReport.stop()
                 liveGatherReport = None
+            if liveBalloonReport:
+                liveBalloonReport.stop()
+                liveBalloonReport = None
             endHoney = balloonBlessing = 0
             if convertBalloon and convertedBackpack:
                 # One read can gain a digit (a spike) or lose one, and either lands in the balloon
@@ -399,6 +410,8 @@ class HiveMixin:
         finally:
             if liveGatherReport:
                 liveGatherReport.stop()
+            if liveBalloonReport:
+                liveBalloonReport.stop()
             self.converting = False
             self.convertingBalloon = False
 

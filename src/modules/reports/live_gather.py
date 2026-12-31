@@ -51,7 +51,6 @@ class LiveGatherReport:
         self.webhook_id = None
         self.webhook_token = None
         self.image_filename = "live_gather_report.png"
-        self.showBalloon = False
         self._parse_webhook_url()
 
     def _parse_webhook_url(self):
@@ -60,10 +59,6 @@ class LiveGatherReport:
             return
         self.webhook_id = match.group(1)
         self.webhook_token = match.group(2)
-
-    def show_balloon(self):
-        """Add the hive balloon and its amount below the HUD cards on the next update."""
-        self.showBalloon = True
 
     def start(self, field, gather_time_limit, get_elapsed_seconds, is_paused=None, activity="Gathering"):
         if self.route_kind == "webhook" and (not self.webhook_id or not self.webhook_token):
@@ -103,6 +98,8 @@ class LiveGatherReport:
     def _publish_current(self, field, gather_time_limit, elapsed_seconds, activity="Gathering"):
         embed = self._build_embed(field, gather_time_limit, elapsed_seconds, activity)
         image_bytes = self._capture_honey_pollen()
+        if image_bytes is None:
+            return
         if self.route_kind == "bot":
             create_url = f"https://discord.com/api/channels/{self.channel_id}/messages"
             edit_url = f"{create_url}/{self.message_id}" if self.message_id else None
@@ -155,16 +152,9 @@ class LiveGatherReport:
         image_scale_x = img.width / float(capture_w)
         image_scale_y = img.height / float(capture_h)
         honey, pollen = (self._crop_hud_card(img, box, image_scale_x, image_scale_y) for box in self.REFERENCE_HUD_CARDS)
-        parts = [honey, pollen]
-        if self.showBalloon:
-            balloon = self._capture_balloon()
-            if balloon is not None:
-                parts.append(balloon)
-        stacked = Image.new("RGBA", (max(part.width for part in parts), sum(part.height for part in parts)), (0, 0, 0, 0))
-        y = 0
-        for part in parts:
-            stacked.paste(part, ((stacked.width - part.width) // 2, y), part)
-            y += part.height
+        stacked = Image.new("RGBA", (max(honey.width, pollen.width), honey.height + pollen.height), (0, 0, 0, 0))
+        stacked.paste(honey, (0, 0), honey)
+        stacked.paste(pollen, (0, honey.height), pollen)
         out = io.BytesIO()
         stacked.save(out, format="PNG")
         return out.getvalue()
@@ -182,7 +172,6 @@ class LiveGatherReport:
         try:
             return mssScreenshot(capture_x, capture_y, capture_w, capture_h, hide_notifications=True).convert("RGBA")
         except Exception:
-            # The balloon is extra: the HUD cards still go out on their own.
             return None
 
     def _crop_hud_card(self, img, box, scale_x, scale_y):
@@ -198,7 +187,10 @@ class LiveGatherReport:
         now = self._clock_time()
         elapsed = self._format_duration(elapsed_seconds)
         field_name = str(field).replace("_", " ").title()
-        if activity == "Converting":
+        if activity == "Converting Balloon":
+            title = f"[{now}] Converting Balloon: {elapsed}"
+            color = 0xA52A2A
+        elif activity == "Converting":
             title = f"[{now}] Converting: {elapsed}"
             color = 0xA52A2A
         else:
@@ -223,6 +215,22 @@ class LiveGatherReport:
         if hours:
             return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
         return f"{minutes:02d}:{seconds:02d}"
+
+
+class LiveBalloonReport(LiveGatherReport):
+    """An auto-updating Discord attachment showing the hive balloon and the honey left in it."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.image_filename = "live_balloon_report.png"
+
+    def _capture_honey_pollen(self):
+        balloon = self._capture_balloon()
+        if balloon is None:
+            return None
+        out = io.BytesIO()
+        balloon.save(out, format="PNG")
+        return out.getvalue()
 
 
 class LiveQuestProgressReport(LiveGatherReport):
