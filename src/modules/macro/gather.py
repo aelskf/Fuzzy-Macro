@@ -1488,6 +1488,23 @@ class GatherMixin:
 
         def goHome():
             """True once back at the hive."""
+            effectiveReturnType = returnType
+            #resetting is the fastest way home when little pollen can be lost
+            if not isHiveHubField and fieldSetting.get("low_backpack_reset", False):
+                try:
+                    lowBagPercent = int(float(fieldSetting.get("low_backpack_reset_percent", 10)))
+                except (TypeError, ValueError):
+                    lowBagPercent = 10
+                lowBagPercent = max(0, min(100, lowBagPercent))
+                if lowBagPercent > 0 and effectiveReturnType != "reset":
+                    bag = self.getBackpack()
+                    if bag < lowBagPercent:
+                        #the backpack reads 0 for colour gaps, so it has to read low twice
+                        time.sleep(0.3)
+                        bag = max(bag, self.getBackpack())
+                    if bag < lowBagPercent:
+                        self.logger.webhook("", f"Backpack below {lowBagPercent}%: resetting instead of {effectiveReturnType.title()}", "light blue", route_category="gathering")
+                        effectiveReturnType = "reset"
             #the conversion rules can send a gather that isn't full enough back to the hive without converting
             #balloon conversions that convert() decides on its own (every gather, blessing, timer) are never skipped by the rules
             balloonSetting = str(self.setdat.get("convert_balloon", "")).lower().replace(" ", "_")
@@ -1501,7 +1518,7 @@ class GatherMixin:
                     due = convert_due(self.setdat, self.getBackpack(), minutesSinceConvert)
                 if not due:
                     self.logger.webhook("", "Conversion not due yet, returning without converting", "light blue")
-                    if returnType == "walk":
+                    if effectiveReturnType == "walk":
                         #walking keeps the pollen for the next conversion; if the hive isn't found it resets itself
                         if walkToHive(convertAtHive=False):
                             self.location = "spawn"
@@ -1520,11 +1537,11 @@ class GatherMixin:
                     return self.reset(convert=True, forced_convert_balloon=balloonSetting == "every_gather")
                 return False
 
-            if returnType == "reset":
+            if effectiveReturnType == "reset":
                 return self.reset(forced_convert_balloon=balloonSetting == "every_gather")
-            elif returnType == "rejoin":
+            elif effectiveReturnType == "rejoin":
                 return self.rejoin(placeId=MAIN_GAME_PLACE_ID, claimHive=True, forced_convert_balloon=balloonSetting == "every_gather")
-            elif returnType == "whirligig":
+            elif effectiveReturnType == "whirligig":
                 whirligigUsed = self.useItem("whirligig")
                 time.sleep(1)
                 converted = self._tryConvert(forced_convert_balloon=balloonSetting == "every_gather")
@@ -1533,7 +1550,7 @@ class GatherMixin:
                     # A slot press counts as used even when the slot is empty, so the player may still be in the field
                     return walkToHive(returnToSprinkler=not whirligigUsed or bool(hotbar_slot_for(self.setdat, "whirligig")))
                 return converted and self.reset(convert=False)
-            elif returnType == "walk":
+            elif effectiveReturnType == "walk":
                 return walkToHive()
 
         server, conversions = self.serverGeneration, self.conversions

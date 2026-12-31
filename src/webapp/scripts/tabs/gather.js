@@ -22,6 +22,8 @@ const gatherFieldProperties = [
   "backpack",
   "infinite_gather",
   "return",
+  "low_backpack_reset",
+  "low_backpack_reset_percent",
   "use_whirlwig_fallback",
   "start_location",
   "distance",

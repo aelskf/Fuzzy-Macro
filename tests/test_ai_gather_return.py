@@ -587,12 +587,87 @@ def test_every_gather_converts_the_balloon_on_each_way_home(returnType, wreath, 
     env = dict(walkToHive=lambda **kwargs: True, honeyWreathPending=wreath, readyQuestMobs=[], returnType=returnType,
                is_stopped=lambda: False, convert_due=lambda *args: True, time=types.SimpleNamespace(time=lambda: 0),
                endedForBalloon=False, endedForFullBag=False, isHiveHubField=False,
-               isSproutGather=False, MAIN_GAME_PLACE_ID="1")
+               isSproutGather=False, fieldSetting={}, MAIN_GAME_PLACE_ID="1")
     exec(compile(ast.Module(body=[gather], type_ignores=[]), path, "exec"), env)
     host.isBalloonEveryDue = lambda: False
     env["gather"](host, "pine tree")
 
     assert host.reset.call_args.kwargs["forced_convert_balloon"] is (setting == "every_gather")
+
+
+@pytest.mark.parametrize("returnType, reads, home", [
+    ("walk", [5, 5], "reset"),         # little pollen to lose, so reset
+    ("whirligig", [5, 5], "reset"),
+    ("rejoin", [9, 9], "reset"),
+    ("walk", [10, 10], "walk"),        # at the percent, so keep the chosen way
+    ("walk", [50, 50], "walk"),
+    ("walk", [5, 50], "walk"),         # one low read can be a colour gap
+    ("reset", [5, 5], "reset"),
+])
+def test_low_backpack_resets_instead_of_the_chosen_return(returnType, reads, home):
+    from unittest.mock import Mock
+
+    host = _FakeOwner(FakeKeyboard(), [])
+    host.setdat = {"convert_balloon": "never"}
+    host.serverGeneration = host.conversions = host.lastConvertTime = 0
+    bag = iter(reads)
+    host.getBackpack = lambda: next(bag, reads[-1])
+    host.reset = Mock(return_value=True)
+    host.rejoin = Mock(return_value=True)
+    host.useItem = Mock(return_value=True)
+    host._tryConvert = Mock(return_value=True)
+
+    # Run everything after walkToHive, as gather() does once it has stopped.
+    path = os.path.join(SRC_DIR, "modules", "macro", "gather.py")
+    with open(path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read(), filename=path)
+    gather = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "gather")
+    start = next(i for i, n in enumerate(gather.body) if isinstance(n, ast.FunctionDef) and n.name == "walkToHive")
+    gather.body = gather.body[start + 1:]
+    env = dict(walkToHive=lambda **kwargs: home == "walk", honeyWreathPending=False, readyQuestMobs=[], returnType=returnType,
+               is_stopped=lambda: False, convert_due=lambda *args: True,
+               time=types.SimpleNamespace(time=lambda: 0, sleep=lambda seconds: None),
+               endedForBalloon=False, endedForFullBag=False, isHiveHubField=False, isSproutGather=False,
+               fieldSetting={"low_backpack_reset": True, "low_backpack_reset_percent": 10}, MAIN_GAME_PLACE_ID="1")
+    exec(compile(ast.Module(body=[gather], type_ignores=[]), path, "exec"), env)
+    host.isBalloonEveryDue = lambda: False
+    env["gather"](host, "pine tree")
+
+    if home == "reset":
+        host.reset.assert_called_once_with(forced_convert_balloon=False)
+        host.rejoin.assert_not_called()
+    else:
+        host.reset.assert_not_called()
+        host.rejoin.assert_not_called()
+
+
+def test_a_low_backpack_does_not_reset_in_the_hive_hub():
+    from unittest.mock import Mock
+
+    host = _FakeOwner(FakeKeyboard(), [])
+    host.setdat = {"convert_balloon": "never"}
+    host.serverGeneration = host.conversions = host.lastConvertTime = 0
+    host.getBackpack = lambda: 5
+    host.reset = Mock(return_value=True)
+    host.rejoin = Mock(return_value=True)
+
+    path = os.path.join(SRC_DIR, "modules", "macro", "gather.py")
+    with open(path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read(), filename=path)
+    gather = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "gather")
+    start = next(i for i, n in enumerate(gather.body) if isinstance(n, ast.FunctionDef) and n.name == "walkToHive")
+    gather.body = gather.body[start + 1:]
+    env = dict(walkToHive=lambda **kwargs: True, honeyWreathPending=False, readyQuestMobs=[], returnType="rejoin",
+               is_stopped=lambda: False, convert_due=lambda *args: True,
+               time=types.SimpleNamespace(time=lambda: 0, sleep=lambda seconds: None),
+               endedForBalloon=False, endedForFullBag=False, isHiveHubField=True, isSproutGather=False,
+               fieldSetting={"low_backpack_reset": True, "low_backpack_reset_percent": 10}, MAIN_GAME_PLACE_ID="1")
+    exec(compile(ast.Module(body=[gather], type_ignores=[]), path, "exec"), env)
+    host.isBalloonEveryDue = lambda: False
+    env["gather"](host, "hive hub")
+
+    host.rejoin.assert_called_once()
+    host.reset.assert_not_called()
 
 
 def test_wreath_claim_keeps_the_full_backpack():
@@ -619,7 +694,7 @@ def test_wreath_claim_keeps_the_full_backpack():
     env = dict(walkToHive=lambda **kwargs: True, honeyWreathPending=True, readyQuestMobs=[], returnType="walk",
                is_stopped=lambda: False, convert_due=lambda *args: True, time=types.SimpleNamespace(),
                balloonSetting="", endedForBalloon=False, endedForFullBag=False, isHiveHubField=False,
-               isSproutGather=False)
+               isSproutGather=False, fieldSetting={})
     exec(compile(ast.Module(body=[gather], type_ignores=[]), path, "exec"), env)
     host.isBalloonEveryDue = lambda: False
     env["gather"](host, "pine tree")

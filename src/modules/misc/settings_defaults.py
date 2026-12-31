@@ -787,6 +787,8 @@ def _field_default(shape, size, width, invert_lr, invert_fb, turn, turn_times, m
     }
     for key, value in (
         ('infinite_gather', False),
+        ('low_backpack_reset', False),
+        ('low_backpack_reset_percent', 10),
         ('use_whirlwig_fallback', False),
         ('goo', False),
         ('goo_interval', 3),

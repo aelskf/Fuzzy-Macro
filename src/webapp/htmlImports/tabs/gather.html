@@ -83,6 +83,9 @@
         withSubSettings(settingCards("return", "Return To Hive", "How to get back to the hive", returnCards, triggerFunction), "walk", [
           settingSwitch("use_whirlwig_fallback", "Use Whirligig Fallback", "If walking fails to find the hive, try a whirligig before resetting", triggerFunction),
         ]),
+        withSubSettings(settingSwitch("low_backpack_reset", "Reset On Low Backpack", "Reset to the hive instead of the return method above when the backpack is below the set percent", triggerFunction), true, [
+          settingTextbox("low_backpack_reset_percent", "Reset Below Backpack %", "Backpack % below which to reset. The bag is read twice before resetting", "int", 3, triggerFunction),
+        ]),
       ]);
       buildStandardContainer(
         parentElement,
