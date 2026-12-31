@@ -1,3 +1,4 @@
+import io
 import json
 import queue
 
@@ -18,7 +19,7 @@ BOT_TOKEN = "bot-token"
 
 
 class FakeWindow:
-    mx, my, mw, yOffset = 0, 0, 1000, 40
+    mx, my, mw, mh, yOffset = 0, 0, 1000, 600, 40
 
 
 class FakeResponse:
@@ -227,3 +228,24 @@ def test_a_digit_only_token_saved_as_a_number_posts_that_token(sent):
     assert report.bot_token == "123456789"
     report._publish_current("pine_tree", "10m", 61)
     assert sent[0]["headers"] == {"Authorization": "Bot 123456789"}
+
+
+def test_the_live_photo_shows_the_balloon_amount_once_a_balloon_is_converting(sent, monkeypatch):
+    shots = []
+
+    def capture(x, y, w, h, **kwargs):
+        shots.append((x, y, w, h))
+        return Image.new("RGBA", (int(w), int(h)), (10, 20, 30, 255))
+
+    monkeypatch.setattr(live_gather, "mssScreenshot", capture)
+    report = live_report(both_mode_settings())
+    report._publish_current("converting", "", 30, activity="Converting")
+    hud_only = Image.open(io.BytesIO(sent[0]["files"]["files[0]"][1]))
+    assert (hud_only.width, hud_only.height) == (295, 80)
+
+    report.show_balloon()
+    report._publish_current("converting", "", 40, activity="Converting")
+    with_balloon = Image.open(io.BytesIO(sent[1]["files"]["files[0]"][1]))
+    # 440 x 280 of the middle of the view, below the two 295 x 40 HUD cards
+    assert shots[-1] == (280, 107, 440, 280)
+    assert (with_balloon.width, with_balloon.height) == (440, 360)

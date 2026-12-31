@@ -20,6 +20,9 @@ class LiveGatherReport:
         (320, 0, 615, 40),
     )
     REFERENCE_CARD_RADIUS = 7
+    # The hive balloon and the amount on it sit in the middle of the view. Fractions of
+    # the view width, the view height, and the view height from its top.
+    REFERENCE_BALLOON_CAPTURE = (0.44, 0.50, 0.12)
 
     def __init__(self, webhook_url, roblox_window, interval=15, time_format=24, route_settings=None, bot_token="", ping_user_id=None, delivery_mode="both", route_category="gathering"):
         if delivery_mode == "discord_bot":
@@ -48,6 +51,7 @@ class LiveGatherReport:
         self.webhook_id = None
         self.webhook_token = None
         self.image_filename = "live_gather_report.png"
+        self.showBalloon = False
         self._parse_webhook_url()
 
     def _parse_webhook_url(self):
@@ -56,6 +60,10 @@ class LiveGatherReport:
             return
         self.webhook_id = match.group(1)
         self.webhook_token = match.group(2)
+
+    def show_balloon(self):
+        """Add the hive balloon and its amount below the HUD cards on the next update."""
+        self.showBalloon = True
 
     def start(self, field, gather_time_limit, get_elapsed_seconds, is_paused=None, activity="Gathering"):
         if self.route_kind == "webhook" and (not self.webhook_id or not self.webhook_token):
@@ -147,12 +155,35 @@ class LiveGatherReport:
         image_scale_x = img.width / float(capture_w)
         image_scale_y = img.height / float(capture_h)
         honey, pollen = (self._crop_hud_card(img, box, image_scale_x, image_scale_y) for box in self.REFERENCE_HUD_CARDS)
-        stacked = Image.new("RGBA", (max(honey.width, pollen.width), honey.height + pollen.height), (0, 0, 0, 0))
-        stacked.paste(honey, (0, 0), honey)
-        stacked.paste(pollen, (0, honey.height), pollen)
+        parts = [honey, pollen]
+        if self.showBalloon:
+            balloon = self._capture_balloon()
+            if balloon is not None:
+                parts.append(balloon)
+        stacked = Image.new("RGBA", (max(part.width for part in parts), sum(part.height for part in parts)), (0, 0, 0, 0))
+        y = 0
+        for part in parts:
+            stacked.paste(part, ((stacked.width - part.width) // 2, y), part)
+            y += part.height
         out = io.BytesIO()
         stacked.save(out, format="PNG")
         return out.getvalue()
+
+    def _capture_balloon(self):
+        """The middle of the view, where the hive balloon shows the honey it has left."""
+        rw = self.roblox_window
+        top = rw.my + rw.yOffset
+        view_h = max(1, rw.mh - rw.yOffset)
+        width_fraction, height_fraction, top_fraction = self.REFERENCE_BALLOON_CAPTURE
+        capture_w = max(1, int(round(rw.mw * width_fraction)))
+        capture_h = max(1, int(round(view_h * height_fraction)))
+        capture_x = int(round(rw.mx + rw.mw / 2.0 - capture_w / 2.0))
+        capture_y = int(round(top + view_h * top_fraction))
+        try:
+            return mssScreenshot(capture_x, capture_y, capture_w, capture_h, hide_notifications=True).convert("RGBA")
+        except Exception:
+            # The balloon is extra: the HUD cards still go out on their own.
+            return None
 
     def _crop_hud_card(self, img, box, scale_x, scale_y):
         card = img.crop(tuple(int(round(v * s)) for v, s in zip(box, (scale_x, scale_y) * 2)))
