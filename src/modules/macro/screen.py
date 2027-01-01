@@ -12,10 +12,13 @@ from modules.macro.game_data import allPlanters, cyrillicToLatin
 from modules.misc.imageManipulation import adjustImage
 from modules.screen.imageSearch import captureRegionBGR, locateImageInScreen, locateImageOnScreen, locateTransparentImage, locateTransparentImageOnScreen
 from modules.screen.screenshot import mssScreenshot, mssScreenshotNP
-from modules.submacros.backpack import bpc
+from modules.submacros.backpack import bpc, betterBPC
 
 
 class ScreenMixin:
+    REFERENCE_CAPTURE = (650, 100)
+    POLLEN_CARD = (320, 0, 615, 40)
+
     def readBlueText(self, includePopups=False):
         try:
             text = ocr.readBlueText(self.robloxWindow, includePopups).lower()
@@ -31,7 +34,17 @@ class ScreenMixin:
         return adjustImage(path, imageName, self.robloxWindow.display_type)
 
     def getBackpack(self):
-        return bpc(self.robloxWindow.mx+(self.robloxWindow.mw//2+59+3), self.robloxWindow.my+self.robloxWindow.yOffset+6)
+        rw = self.robloxWindow
+        natro = bpc(rw.mx+(rw.mw//2+59+3), rw.my+rw.yOffset+6)
+        x = int(round(rw.mx + rw.mw / 2.0 + self.REFERENCE_CAPTURE_LEFT_OFFSET + self.POLLEN_CARD[0]))
+        y = int(round(rw.my + rw.yOffset + self.POLLEN_CARD[1]))
+        w = self.POLLEN_CARD[2]
+        h = self.POLLEN_CARD[3]
+        better = betterBPC(x, y, w, h)
+
+        # If natro is either unreadable or better and natro agree
+        if (natro == 0 or natro <= better <= natro + 5): return better
+        return natro
 
     def isActiveHoney(self):
         try:

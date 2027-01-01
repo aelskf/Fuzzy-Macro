@@ -8,6 +8,14 @@ def getPixelColor(x, y):
 
 def rgb_to_dec(r, g, b):
       return (r * 256 * 256) + (g * 256) + b
+
+def betterBPC(x, y, w, h):
+    im = mssScreenshotNP(x, y, w, h)
+    row = h//4
+
+    return 0
+
+
     
 def bpc(x,y):
     pix = getPixelColor(x,y)
