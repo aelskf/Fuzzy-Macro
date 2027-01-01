@@ -9,6 +9,9 @@ def getPixelColor(x, y):
 def rgb_to_dec(r, g, b):
       return (r * 256 * 256) + (g * 256) + b
 
+def same_color(c1, c2, threshold=4):
+    return sum([(c1[i] - c2[i])**2 for i in range(3)]) <= threshold**2
+
 def betterBPC(x, y, w, h):
     im = mssScreenshotNP(x, y, w, h)
     row = h//4

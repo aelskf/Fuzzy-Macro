@@ -17,7 +17,9 @@ from modules.submacros.backpack import bpc, betterBPC
 
 class ScreenMixin:
     REFERENCE_CAPTURE = (650, 100)
-    POLLEN_CARD = (320, 0, 615, 40)
+    REFERENCE_CAPTURE_LEFT_OFFSET = -320
+    POLLEN_CARD = (320, 0, 295, 40)
+    
 
     def readBlueText(self, includePopups=False):
         try:
